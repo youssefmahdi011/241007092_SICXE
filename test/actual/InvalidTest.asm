@@ -1,0 +1,5 @@
+COPY    START 1000
+FIRST   LDA   #5
+        XYZ   VALUE
+VALUE   WORD  10
+        END   FIRST

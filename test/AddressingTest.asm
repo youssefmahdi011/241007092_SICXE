@@ -1,0 +1,6 @@
+COPY    START 1000
+FIRST   LDA   #5
+        LDX   @VALUE
+        LDA   VALUE
+VALUE   WORD  10
+        END   FIRST

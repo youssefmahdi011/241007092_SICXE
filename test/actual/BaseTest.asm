@@ -1,0 +1,8 @@
+COPY    START 1000
+FIRST   LDA   #0
+        BASE  TARGET
+        LDA   TARGET
+        NOBASE
+        RESB  3000
+TARGET  WORD  10
+        END   FIRST

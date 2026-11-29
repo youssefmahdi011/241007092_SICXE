@@ -1,5 +1,6 @@
 
 import sys
+import os
 
 from pass1 import pass1
 from pass2 import generate_object_code
@@ -130,18 +131,27 @@ def main():
 
         end_record = make_end(end_address)
 
+        object_program = [
+            header,
+            *text_records,
+            *modification_records,
+            end_record
+        ]
+
         print()
         print("OBJECT PROGRAM")
         print("--------------")
-        print(header)
 
-        for record in text_records:
+        for record in object_program:
             print(record)
 
-        for record in modification_records:
-            print(record)
+        object_filename = os.path.splitext(filename)[0] + ".obj"
 
-        print(end_record)
+        with open(object_filename, "w") as file:
+            file.write("\n".join(object_program) + "\n")
+
+        print()
+        print(f"Object file created: {object_filename}")
 
     except FileNotFoundError:
         print(f"File not found: {filename}")
