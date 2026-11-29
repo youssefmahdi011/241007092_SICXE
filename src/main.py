@@ -1,7 +1,9 @@
+
 import sys
 
 from pass1 import pass1
 from pass2 import generate_object_code
+from object_program import make_header, make_text_records, make_end
 
 
 def main():
@@ -17,17 +19,32 @@ def main():
 
         result = pass1(lines)
 
+        start_address = result["start_address"]
+        program_length = result["program_length"]
+        symtab = result["symtab"]
+
+        program_name = "PROGRAM"
+        end_address = start_address
+
+        for line in result["intermediate"]:
+            if line["opcode"] == "START":
+                program_name = line["label"] or "PROGRAM"
+
+            if line["opcode"] == "END" and line["operand"]:
+                if line["operand"] in symtab:
+                    end_address = symtab[line["operand"]]
+
         print()
         print("SIC/XE ASSEMBLER")
         print("================")
-        print(f"Start address: {result['start_address']:04X}")
-        print(f"Program length: {result['program_length']:04X}")
+        print(f"Start address: {start_address:04X}")
+        print(f"Program length: {program_length:04X}")
 
         print()
         print("SYMTAB")
         print("------")
 
-        for symbol, address in result["symtab"].items():
+        for symbol, address in symtab.items():
             print(f"{symbol:<10} {address:04X}")
 
         print()
@@ -35,6 +52,7 @@ def main():
         print("-----------")
 
         base = None
+        object_codes = []
 
         for line in result["intermediate"]:
             address = line["address"]
@@ -42,10 +60,10 @@ def main():
             operand = line["operand"]
 
             if opcode == "BASE":
-                if operand in result["symtab"]:
-                    base = result["symtab"][operand]
+                if operand in symtab:
+                    base = symtab[operand]
                 else:
-                    base = int(operand, 16)
+                    base = int(operand)
 
                 continue
 
@@ -53,22 +71,53 @@ def main():
                 base = None
                 continue
 
-            if opcode in {"START", "END", "LTORG", "RESB", "RESW", "BASE", "NOBASE"}:                continue
+            if opcode in {
+                "START", "END", "LTORG",
+                "RESB", "RESW"
+            }:
+                continue
 
             object_code = generate_object_code(
                 opcode,
                 operand,
                 address,
-                result["symtab"],
+                symtab,
                 base
             )
 
-            print(f"{address:04X}  {opcode:<8} {operand:<15} {object_code}")
+            if object_code:
+                print(
+                    f"{address:04X}  "
+                    f"{opcode:<8} "
+                    f"{operand:<15} "
+                    f"{object_code}"
+                )
+
+                object_codes.append((address, object_code))
+
+        header = make_header(
+            program_name,
+            start_address,
+            program_length
+        )
+
+        text_records = make_text_records(object_codes)
+        end_record = make_end(end_address)
+
+        print()
+        print("OBJECT PROGRAM")
+        print("--------------")
+        print(header)
+
+        for record in text_records:
+            print(record)
+
+        print(end_record)
 
     except FileNotFoundError:
         print(f"File not found: {filename}")
 
-    except ValueError as error:
+    except (ValueError, IndexError) as error:
         print(f"Assembler error: {error}")
 
 
