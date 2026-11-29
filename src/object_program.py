@@ -31,7 +31,7 @@ def make_text_records(object_codes):
                 records.append(
                     f"T^{current_start:06X}"
                     f"^{current_length:02X}"
-                    f"^{"".join(current_codes)}"
+                    f"^" + "".join(current_codes)
                 )
 
             current_codes = []
@@ -46,8 +46,17 @@ def make_text_records(object_codes):
         records.append(
             f"T^{current_start:06X}"
             f"^{current_length:02X}"
-            f"^{"".join(current_codes)}"
+            f"^" + "".join(current_codes)
         )
+
+    return records
+
+
+def make_modification_records(addresses):
+    records = []
+
+    for address in addresses:
+        records.append(f"M^{address:06X}^05")
 
     return records
 

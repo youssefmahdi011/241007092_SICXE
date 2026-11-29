@@ -3,7 +3,12 @@ import sys
 
 from pass1 import pass1
 from pass2 import generate_object_code
-from object_program import make_header, make_text_records, make_end
+from object_program import (
+    make_header,
+    make_text_records,
+    make_modification_records,
+    make_end
+)
 
 
 def main():
@@ -22,6 +27,7 @@ def main():
         start_address = result["start_address"]
         program_length = result["program_length"]
         symtab = result["symtab"]
+        littab = result["littab"]
 
         program_name = "PROGRAM"
         end_address = start_address
@@ -48,11 +54,19 @@ def main():
             print(f"{symbol:<10} {address:04X}")
 
         print()
+        print("LITTAB")
+        print("------")
+
+        for literal, address in littab.items():
+            print(f"{literal:<15} {address:04X}")
+
+        print()
         print("OBJECT CODE")
         print("-----------")
 
         base = None
         object_codes = []
+        modification_addresses = []
 
         for line in result["intermediate"]:
             address = line["address"]
@@ -82,7 +96,8 @@ def main():
                 operand,
                 address,
                 symtab,
-                base
+                base,
+                littab
             )
 
             if object_code:
@@ -95,6 +110,12 @@ def main():
 
                 object_codes.append((address, object_code))
 
+                if opcode.startswith("+"):
+                    target = operand.split(",")[0].lstrip("#@")
+
+                    if target in symtab:
+                        modification_addresses.append(address + 1)
+
         header = make_header(
             program_name,
             start_address,
@@ -102,6 +123,11 @@ def main():
         )
 
         text_records = make_text_records(object_codes)
+
+        modification_records = make_modification_records(
+            modification_addresses
+        )
+
         end_record = make_end(end_address)
 
         print()
@@ -110,6 +136,9 @@ def main():
         print(header)
 
         for record in text_records:
+            print(record)
+
+        for record in modification_records:
             print(record)
 
         print(end_record)

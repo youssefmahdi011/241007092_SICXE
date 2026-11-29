@@ -19,14 +19,20 @@ def is_number(value):
         return False
 
 
-def get_value(operand, symtab):
+def get_value(operand, symtab, littab=None):
     if is_number(operand):
         return int(operand)
 
     if operand in symtab:
         return symtab[operand]
 
-    raise ValueError(f"Undefined symbol: {operand}")
+    if littab is not None and operand in littab:
+        if littab[operand] is None:
+            raise ValueError(f"Literal has no address: {operand}")
+
+        return littab[operand]
+
+    raise ValueError(f"Undefined symbol or literal: {operand}")
 
 
 def make_word(operand):
@@ -126,7 +132,7 @@ def split_operand(operand):
     return mode, operand, indexed
 
 
-def make_format3(opcode, operand, address, symtab, base):
+def make_format3(opcode, operand, address, symtab, base, littab=None):
     mode, operand, indexed = split_operand(operand)
 
     opcode_value = int(OPTAB[opcode]["opcode"], 16)
@@ -143,7 +149,7 @@ def make_format3(opcode, operand, address, symtab, base):
     p = 0
     e = 0
 
-    value = get_value(operand, symtab)
+    value = get_value(operand, symtab, littab)
 
     if mode == "immediate" and is_number(operand):
         disp = value
@@ -191,7 +197,7 @@ def make_format3(opcode, operand, address, symtab, base):
     return f"{first:02X}{second:02X}{third:02X}"
 
 
-def make_format4(opcode, operand, symtab):
+def make_format4(opcode, operand, symtab, littab=None):
     mode, operand, indexed = split_operand(operand)
 
     opcode_value = int(OPTAB[opcode]["opcode"], 16)
@@ -208,7 +214,7 @@ def make_format4(opcode, operand, symtab):
     p = 0
     e = 1
 
-    value = get_value(operand, symtab)
+    value = get_value(operand, symtab, littab)
 
     if not 0 <= value <= 0xFFFFF:
         raise ValueError("Format 4 address is out of range")
@@ -229,7 +235,7 @@ def make_format4(opcode, operand, symtab):
     return f"{first:02X}{second:02X}{third:02X}{fourth:02X}"
 
 
-def generate_object_code(opcode, operand, address, symtab, base):
+def generate_object_code(opcode, operand, address, symtab, base, littab=None):
     if opcode == "WORD":
         return make_word(operand)
 
@@ -262,12 +268,13 @@ def generate_object_code(opcode, operand, address, symtab, base):
         return make_format2(opcode, operand)
 
     if extended:
-        return make_format4(opcode, operand, symtab)
+        return make_format4(opcode, operand, symtab, littab)
 
     return make_format3(
         opcode,
         operand,
         address,
         symtab,
-        base
+        base,
+        littab
     )

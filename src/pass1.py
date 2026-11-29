@@ -1,3 +1,4 @@
+
 from optab import OPTAB
 from parser import parse_line
 
@@ -22,29 +23,31 @@ def byte_length(operand):
         return len(operand[2:-1])
 
     if operand.startswith("X'") and operand.endswith("'"):
-        return len(operand[2:-1]) // 2
+        value = operand[2:-1]
 
-    return 1
+        if len(value) % 2 != 0:
+            raise ValueError("Hex BYTE must contain an even number of digits")
+
+        return len(value) // 2
+
+    raise ValueError(f"Invalid BYTE operand: {operand}")
 
 
 def instruction_length(opcode):
-    if opcode.startswith("+"):
+    extended = opcode.startswith("+")
+    opcode = opcode.upper().lstrip("+")
+
+    if opcode not in OPTAB:
+        raise ValueError(f"Invalid operation code: {opcode}")
+
+    formats = OPTAB[opcode]["formats"]
+
+    if extended:
+        if 4 not in formats:
+            raise ValueError(f"{opcode} cannot use format 4")
         return 4
 
-    opcode = opcode.upper()
-
-    if opcode in OPTAB:
-        formats = OPTAB[opcode]
-
-        if 1 in formats:
-            return 1
-
-        if 2 in formats:
-            return 2
-
-        return 3
-
-    return None
+    return min(formats)
 
 
 def calculate_length(opcode, operand):
@@ -57,17 +60,42 @@ def calculate_length(opcode, operand):
         return byte_length(operand)
 
     if opcode == "RESW":
-        return 3 * int(operand)
+        count = int(operand)
+
+        if count < 0:
+            raise ValueError("RESW cannot have a negative value")
+
+        return 3 * count
 
     if opcode == "RESB":
-        return int(operand)
+        count = int(operand)
 
-    length = instruction_length(opcode)
+        if count < 0:
+            raise ValueError("RESB cannot have a negative value")
 
-    if length is not None:
-        return length
+        return count
 
-    return 0
+    if opcode in OPTAB or opcode.startswith("+"):
+        return instruction_length(opcode)
+
+    raise ValueError(f"Invalid operation code: {opcode}")
+
+
+def literal_length(literal):
+    value = literal.upper()
+
+    if value.startswith("=C'") and value.endswith("'"):
+        return len(value[3:-1])
+
+    if value.startswith("=X'") and value.endswith("'"):
+        hex_value = value[3:-1]
+
+        if len(hex_value) % 2 != 0:
+            raise ValueError("Hex literal must contain an even number of digits")
+
+        return len(hex_value) // 2
+
+    raise ValueError(f"Invalid literal: {literal}")
 
 
 def pass1(lines):
@@ -78,6 +106,27 @@ def pass1(lines):
     intermediate = []
 
     started = False
+
+    def allocate_literals():
+        nonlocal locctr
+
+        for literal in littab:
+            if littab[literal] is None:
+                littab[literal] = locctr
+
+                if literal.upper().startswith("=C'"):
+                    operand = literal[1:]
+                else:
+                    operand = literal[1:]
+
+                intermediate.append({
+                    "address": locctr,
+                    "label": "*",
+                    "opcode": "BYTE",
+                    "operand": operand
+                })
+
+                locctr += literal_length(literal)
 
     for line in lines:
         parsed = parse_line(line)
@@ -90,7 +139,14 @@ def pass1(lines):
         operand = parsed["operand"]
 
         if opcode == "START":
+            if started:
+                raise ValueError("START must be the first statement")
+
             start_address = int(operand, 16)
+
+            if not 0 <= start_address <= 0xFFFFF:
+                raise ValueError("START address is out of range")
+
             locctr = start_address
             started = True
 
@@ -116,15 +172,21 @@ def pass1(lines):
 
         if operand.startswith("="):
             if operand not in littab:
+                literal_length(operand)
                 littab[operand] = None
 
         if opcode == "LTORG":
-            for literal in littab:
-                if littab[literal] is None:
-                    littab[literal] = locctr
-                    locctr += literal_length(literal)
+            intermediate.append({
+                "address": current_address,
+                "label": label,
+                "opcode": opcode,
+                "operand": operand
+            })
 
-        elif opcode not in {"END", "BASE", "NOBASE"}:
+            allocate_literals()
+            continue
+
+        if opcode not in {"END", "BASE", "NOBASE"}:
             locctr += calculate_length(opcode, operand)
 
         intermediate.append({
@@ -135,12 +197,11 @@ def pass1(lines):
         })
 
         if opcode == "END":
-            for literal in littab:
-                if littab[literal] is None:
-                    littab[literal] = locctr
-                    locctr += literal_length(literal)
-
+            allocate_literals()
             break
+
+    if any(address is None for address in littab.values()):
+        allocate_literals()
 
     program_length = locctr - start_address
 
@@ -151,15 +212,3 @@ def pass1(lines):
         "littab": littab,
         "intermediate": intermediate
     }
-
-
-def literal_length(literal):
-    value = literal.upper()
-
-    if value.startswith("=C'") and value.endswith("'"):
-        return len(value[3:-1])
-
-    if value.startswith("=X'") and value.endswith("'"):
-        return len(value[3:-1]) // 2
-
-    return 3
