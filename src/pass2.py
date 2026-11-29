@@ -1,3 +1,4 @@
+
 from optab import OPTAB, REGISTERS
 
 
@@ -60,15 +61,45 @@ def make_byte(operand):
 
 def make_format2(opcode, operand):
     opcode_value = int(OPTAB[opcode]["opcode"], 16)
+    operands = [item.strip().upper() for item in operand.split(",")]
 
-    registers = operand.split(",")
+    if opcode in {"CLEAR", "TIXR"}:
+        if len(operands) != 1:
+            raise ValueError(f"{opcode} requires one register")
 
-    r1 = register_number(registers[0])
-
-    if len(registers) == 2:
-        r2 = register_number(registers[1])
-    else:
+        r1 = register_number(operands[0])
         r2 = 0
+
+    elif opcode in {"SHIFTL", "SHIFTR"}:
+        if len(operands) != 2:
+            raise ValueError(f"{opcode} requires a register and shift count")
+
+        r1 = register_number(operands[0])
+        count = int(operands[1])
+
+        if not 1 <= count <= 16:
+            raise ValueError("Shift count must be between 1 and 16")
+
+        r2 = count - 1
+
+    elif opcode == "SVC":
+        if len(operands) != 1:
+            raise ValueError("SVC requires one service number")
+
+        number = int(operands[0])
+
+        if not 0 <= number <= 15:
+            raise ValueError("SVC number must be between 0 and 15")
+
+        r1 = number
+        r2 = 0
+
+    else:
+        if len(operands) != 2:
+            raise ValueError(f"{opcode} requires two registers")
+
+        r1 = register_number(operands[0])
+        r2 = register_number(operands[1])
 
     code = (opcode_value << 8) | (r1 << 4) | r2
 
@@ -101,14 +132,11 @@ def make_format3(opcode, operand, address, symtab, base):
     opcode_value = int(OPTAB[opcode]["opcode"], 16)
 
     if mode == "simple":
-        n = 1
-        i = 1
+        n, i = 1, 1
     elif mode == "immediate":
-        n = 0
-        i = 1
+        n, i = 0, 1
     else:
-        n = 1
-        i = 0
+        n, i = 1, 0
 
     x = 1 if indexed else 0
     b = 0
@@ -169,14 +197,11 @@ def make_format4(opcode, operand, symtab):
     opcode_value = int(OPTAB[opcode]["opcode"], 16)
 
     if mode == "simple":
-        n = 1
-        i = 1
+        n, i = 1, 1
     elif mode == "immediate":
-        n = 0
-        i = 1
+        n, i = 0, 1
     else:
-        n = 1
-        i = 0
+        n, i = 1, 0
 
     x = 1 if indexed else 0
     b = 0
@@ -220,11 +245,20 @@ def generate_object_code(opcode, operand, address, symtab, base):
         return "4F0000"
 
     if opcode not in OPTAB:
-        return ""
+        raise ValueError(f"Invalid operation code: {opcode}")
 
     formats = OPTAB[opcode]["formats"]
 
+    if 1 in formats:
+        if extended:
+            raise ValueError(f"{opcode} cannot use format 4")
+        if operand:
+            raise ValueError(f"{opcode} does not take an operand")
+        return OPTAB[opcode]["opcode"]
+
     if 2 in formats:
+        if extended:
+            raise ValueError(f"{opcode} cannot use format 4")
         return make_format2(opcode, operand)
 
     if extended:
